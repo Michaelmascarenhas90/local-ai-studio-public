@@ -89,6 +89,20 @@ const modelCapabilities = new Map<string, string[]>();
 
 const app = express();
 app.disable("x-powered-by");
+app.use((req, res, next) => {
+  try {
+    const host = new URL(`http://${req.headers.host}`);
+    if (!["127.0.0.1", "localhost"].includes(host.hostname)) throw new Error();
+    if (req.headers.origin) {
+      const origin = new URL(req.headers.origin);
+      if (origin.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(origin.hostname)) throw new Error();
+    }
+  } catch {
+    return res.status(403).json({ error: "Acesso local não autorizado." });
+  }
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use(express.json({ limit: "60mb" }));
 
 app.get("/api/health", async (_req, res) => {
@@ -217,10 +231,17 @@ app.delete("/api/runs/:id", async (req, res) => {
       for (const file of run.outputs) await rm(outputPath(join(file.subfolder, file.filename)), { force: true });
     }
     if (run.story?.subfolder) await rm(outputPath(run.story.subfolder), { recursive: true, force: true });
+    if (run.input.kind === "image" && run.input.referenceImageId) {
+      const referenceId = run.input.referenceImageId;
+      const shared = [...runs.values()].some((other) => other.id !== run.id && !other.deletedAt && other.input.kind === "image" && other.input.referenceImageId === referenceId);
+      if (!shared) await rm(join(referencesPath, `${referenceId}.png`), { force: true });
+    }
   } catch {
     return res.status(500).json({ error: "Não foi possível excluir os arquivos da execução." });
   }
-  run.deletedAt = new Date().toISOString(); await persistRuns();
+  runs.delete(run.id);
+  try { await persistRuns(); }
+  catch { runs.set(run.id, run); return res.status(500).json({ error: "Não foi possível salvar a exclusão." }); }
   return res.status(204).end();
 });
 
@@ -239,7 +260,7 @@ app.get("/api/runs/:id/outputs/:index", (req, res) => {
   const run = runs.get(req.params.id); const index = Number(req.params.index); const output = run?.outputs[index];
   if (!run || run.deletedAt || !output || !Number.isInteger(index)) return res.status(404).json({ error: "Arquivo não encontrado." });
   // Lê do disco: não religa o ComfyUI, suporta Range para vídeo e `root` barra path traversal.
-  res.sendFile(join(output.subfolder, output.filename), { root: comfyOutputDir, cacheControl: false, headers: { "cache-control": "private, max-age=3600" } }, (error) => {
+  res.sendFile(join(output.subfolder, output.filename), { root: comfyOutputDir, cacheControl: false }, (error) => {
     if (error && !res.headersSent) res.status(404).json({ error: "Arquivo não encontrado." });
   });
 });
@@ -291,7 +312,7 @@ app.delete("/api/characters/:id", async (req, res) => {
 app.get("/api/characters/:id/views/:view", (req, res) => {
   const view = characters.get(req.params.id)?.views[req.params.view as View];
   if (!view) return res.status(404).json({ error: "Vista não encontrada." });
-  res.sendFile(view.file, { root: comfyOutputDir, headers: { "cache-control": "private, max-age=3600" } }, (error) => { if (error && !res.headersSent) res.status(404).json({ error: "Vista não encontrada." }); });
+  res.sendFile(view.file, { root: comfyOutputDir, cacheControl: false }, (error) => { if (error && !res.headersSent) res.status(404).json({ error: "Vista não encontrada." }); });
 });
 
 /** Anexa (ou substitui) uma vista com uma imagem do usuário; trocar a frente refaz a análise. */
@@ -738,7 +759,7 @@ async function runWorkflow(run: Run, workflow: Workflow, phases: NodePhases, tim
     run.abortedByHardware = true;
     failRun(run, new Error(reason));
     if (run.promptId) void interruptPrompt(run.promptId);
-    void persistRuns();
+    void persistRuns().catch(() => undefined);
   }, { limits });
   try {
     const upstream = await fetch(`${comfyHttp}/prompt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: workflow, client_id: run.id }), signal: AbortSignal.timeout(10_000) });
@@ -1472,6 +1493,25 @@ async function getComfyQueue(): Promise<{ running: string[]; pending: string[] }
     pending: (queue.queue_pending ?? []).map((item) => String(item[1])),
   };
 }
-async function loadRuns(): Promise<void> { try { const stored = JSON.parse(await readFile(dataPath, "utf8")) as Run[]; for (const run of stored) { if (["running", "queued"].includes(run.status)) { run.status = "error"; run.error = "Backend reiniciado durante a execução."; } runs.set(run.id, run); } } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; } }
-function persistRuns(): Promise<void> { persistChain = persistChain.then(async () => { await mkdir(dirname(dataPath), { recursive: true }); const temp = `${dataPath}.tmp`; await writeFile(temp, `${JSON.stringify([...runs.values()], null, 2)}\n`, { mode: 0o600 }); await rename(temp, dataPath); }).catch((error) => console.error("Falha ao salvar o histórico:", error)); return persistChain; }
+async function loadRuns(): Promise<void> {
+  try {
+    const stored = JSON.parse(await readFile(dataPath, "utf8")) as Run[];
+    for (const run of stored) {
+      if (run.deletedAt) continue;
+      if (["running", "queued"].includes(run.status)) { run.status = "error"; run.error = "Backend reiniciado durante a execução."; }
+      runs.set(run.id, run);
+    }
+    if (stored.some((run) => run.deletedAt)) await persistRuns();
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+}
+function persistRuns(): Promise<void> {
+  const write = persistChain.then(async () => {
+    await mkdir(dirname(dataPath), { recursive: true });
+    const temp = `${dataPath}.tmp`;
+    await writeFile(temp, `${JSON.stringify([...runs.values()], null, 2)}\n`, { mode: 0o600 });
+    await rename(temp, dataPath);
+  });
+  persistChain = write.catch((error) => console.error("Falha ao salvar o histórico:", error));
+  return write;
+}
 function delay(ms: number): Promise<void> { return new Promise((resolvePromise) => setTimeout(resolvePromise, ms)); }

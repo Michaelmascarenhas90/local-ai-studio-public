@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -143,6 +143,7 @@ export class ChatStore {
       if (!file.endsWith(".json")) continue;
       try {
         const conversation = JSON.parse(await readFile(join(this.directory, file), "utf8")) as Conversation;
+        if (conversation.deletedAt) { await rm(join(this.directory, file)); continue; }
         this.conversations.set(conversation.id, conversation);
       } catch (error) { console.error(`Conversa ilegível ignorada: ${file}`, error); }
     }
@@ -180,8 +181,9 @@ export class ChatStore {
   async delete(id: string): Promise<boolean> {
     const conversation = this.get(id);
     if (!conversation) return false;
-    conversation.deletedAt = new Date().toISOString();
-    await this.save(conversation);
+    await this.writes.get(id);
+    await rm(join(this.directory, `${id}.json`), { force: true });
+    this.conversations.delete(id);
     return true;
   }
 }

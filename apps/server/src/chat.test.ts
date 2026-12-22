@@ -62,8 +62,7 @@ test("armazenamento: uma conversa por arquivo, modo 600, recarrega e exclui", as
     assert.equal(await reloaded.delete(chat.id), true);
     assert.equal(reloaded.list().length, 0);
     assert.equal(reloaded.get(chat.id), undefined);
-    const deleted = JSON.parse(await readFile(join(directory, `${chat.id}.json`), "utf8"));
-    assert.ok(deleted.deletedAt);
+    await assert.rejects(readFile(join(directory, `${chat.id}.json`), "utf8"), { code: "ENOENT" });
     const restarted = new ChatStore(directory); await restarted.load();
     assert.equal(restarted.list().length, 0);
   } finally { await rm(directory, { recursive: true, force: true }); }

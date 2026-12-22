@@ -8,6 +8,13 @@ chat (Ollama), imagem (SDXL), vídeo (Wan 2.2) e relatórios empresariais,
 sem exigir edição manual
 dos workflows.
 
+O frontend e o backend são aplicações separadas, mesmo no uso local. Essa estrutura
+permite evoluir o projeto para consumir VRAM de uma máquina na nuvem. Atualmente,
+o backend escuta apenas no computador do usuário e as gerações dependem dos modelos
+locais configurados neste guia. A API local aceita requisições destinadas a
+`localhost` ou `127.0.0.1` e recusa origens externas no navegador.
+Uma futura conexão com backend na nuvem exigirá autenticação e transporte seguro.
+
 ## Ambiente local de IA
 
 Configure o ComfyUI, os modelos e os workflows de API no diretório de IA do usuário.
@@ -260,7 +267,9 @@ por padrão. Ao compartilhar o projeto, exclua também mídias geradas, logs e c
   prompts e parâmetros daquela execução sem gerar automaticamente.
 - Workflow-base: `~/ai/workflows/wan22-ti2v-5b-phase06-api.json`.
 - Modelos e cache não são copiados para este projeto.
-- Excluir uma execução a oculta na interface. O registro local e os arquivos podem permanecer no disco.
+- Excluir uma execução remove o registro do histórico local e os arquivos gerados
+  pela execução. Arquivos de personagem usados pela ficha são preservados até a
+  exclusão do personagem. Excluir uma conversa remove seu arquivo local.
 
 ## Relatórios empresariais
 

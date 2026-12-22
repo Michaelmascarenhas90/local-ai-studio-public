@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,6 +20,14 @@ test("API: histórico paginado por cursor, sem repetir nem pular registros, com 
   const get = async (query: string) => (await fetch(`${api}/api/runs${query}`)).json() as Promise<any>;
   try {
     for (let attempt = 0; attempt < 50; attempt++) { if (await fetch(`${api}/api/runs`).then((r) => r.ok).catch(() => false)) break; await new Promise((r) => setTimeout(r, 100)); }
+    const wrongHost = await new Promise<number>((resolve, reject) => {
+      request(`${api}/api/runs`, { headers: { Host: "untrusted.example" } }, (response) => {
+        response.resume(); resolve(response.statusCode ?? 0);
+      }).on("error", reject).end();
+    });
+    assert.equal(wrongHost, 403);
+    assert.equal((await fetch(`${api}/api/runs`, { headers: { Origin: "https://untrusted.example" } })).status, 403);
+    assert.equal((await fetch(`${api}/api/runs`, { headers: { Origin: `http://127.0.0.1:5173` } })).status, 200);
     // Backend reiniciado marca execuções ativas como erro; a lista sem limite continua igual (compatibilidade).
     assert.equal((await get("")).length, 12);
 
@@ -52,7 +60,7 @@ test("API: histórico paginado por cursor, sem repetir nem pular registros, com 
     assert.equal((await fetch(`${api}/api/runs/${id(7)}`)).status, 404);
     assert.equal((await fetch(`${api}/api/runs/${id(7)}`, { method: "DELETE" })).status, 404);
     const persisted = JSON.parse(await readFile(join(directory, "runs.json"), "utf8")) as Array<{ id: string; deletedAt?: string }>;
-    assert.ok(persisted.find((run) => run.id === id(7))?.deletedAt);
+    assert.equal(persisted.some((run) => run.id === id(7)), false);
     const afterDelete = await get(`?limit=5&cursor=${encodeURIComponent(`${stored[7]!.createdAt}|${id(7)}`)}`);
     assert.deepEqual(afterDelete.items.map((run: any) => run.id), [id(6), id(5), id(4), id(3), id(2)]);
   } finally {
