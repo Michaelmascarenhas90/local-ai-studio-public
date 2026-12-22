@@ -1,0 +1,4 @@
+#!/bin/sh
+. "$(dirname "$0")/_protected.sh"
+protected_current_branch_is_main && protected_refuse "Merge local na $PROTECTED_BRANCH bloqueado."
+exit 0

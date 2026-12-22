@@ -1,0 +1,13 @@
+local_ai:
+  base_path: __AI_HOME__
+  is_default: true
+  checkpoints: models/checkpoints
+  diffusion_models: models/diffusion_models
+  text_encoders: models/text_encoders
+  clip_vision: models/clip_vision
+  ipadapter: models/ipadapter
+  vae: models/vae
+  loras: models/loras
+  upscale_models: models/upscale_models
+  controlnet: models/controlnet
+  embeddings: models/embeddings

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Entrada: uma linha por ref enviada: <ref local> <sha local> <ref remota> <sha remoto>.
+. "$(dirname "$0")/_protected.sh"
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  [ "$remote_ref" = "refs/heads/$PROTECTED_BRANCH" ] && protected_refuse "Push direto para a $PROTECTED_BRANCH bloqueado."
+done
+exit 0

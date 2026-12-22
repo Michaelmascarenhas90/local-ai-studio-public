@@ -1,0 +1,12 @@
+{
+  "name": "local-ai-studio",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' run dev",
+    "build": "pnpm --recursive --filter './apps/*' run build",
+    "typecheck": "pnpm --recursive --filter './apps/*' run typecheck",
+    "test": "pnpm --recursive --filter './apps/*' run test",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
+  }
+}

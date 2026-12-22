@@ -1,0 +1,14 @@
+### VS Code: abra este arquivo e clique em Send Request (extensão REST Client).
+POST http://127.0.0.1:11434/api/chat
+Content-Type: application/json
+
+{
+  "model": "qwen2.5-coder:7b",
+  "messages": [
+    { "role": "system", "content": "Responda em português brasileiro." },
+    { "role": "user", "content": "Responda apenas com OK." }
+  ],
+  "stream": false,
+  "keep_alive": 0,
+  "options": { "num_ctx": 4096 }
+}

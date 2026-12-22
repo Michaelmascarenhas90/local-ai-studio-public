@@ -1,0 +1,18 @@
+// Local AI Studio: permite ao usuário configurado, numa sessão local ativa, trocar o perfil
+// térmico e as ventoinhas pelo helper do PredatorSense sem senha — só estes comandos exatos:
+//   predator-sense-helper thermal-profile 0..6 | fan-max | fan-auto
+// Qualquer outro uso do helper (bateria, limites, teclado...) continua pedindo senha.
+// Configure a conta conforme ops/README.md antes da instalação.
+var localAiStudioAccount = null; // Configure o login autorizado antes de instalar.
+polkit.addRule(function (action, subject) {
+  if (action.id !== "com.predator.sense.helper") return polkit.Result.NOT_HANDLED;
+  if (!localAiStudioAccount || subject.user !== localAiStudioAccount || !subject.local || !subject.active) return polkit.Result.NOT_HANDLED;
+  var command = action.lookup("command_line");
+  // Consulta sem comando (o `pkcheck` do app confere se esta regra está instalada): não executa
+  // nada. O pkexec sempre envia o comando, então isso não libera nenhum outro uso do helper.
+  if (command === undefined || command === null || command === "") return polkit.Result.YES;
+  if (/^\/opt\/predator-sense\/predator-sense-helper (thermal-profile [0-6]|fan-max|fan-auto)$/.test(command)) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

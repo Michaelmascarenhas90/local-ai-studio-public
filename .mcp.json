@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "local-ai-studio": {
+      "type": "stdio",
+      "command": "apps/mcp/node_modules/.bin/tsx",
+      "args": ["apps/mcp/src/index.ts"]
+    }
+  }
+}
